@@ -36,7 +36,7 @@ input[type=range]{width:100%;height:32px;accent-color:#2f6fe4}
 <div id="msg"></div>
 <div id="start">
   <h1>Rörelseprickar</h1>
-  <p>Se spåret glida fram genom en snöig svensk skog, eller låt prickar röra sig med tågets svängar, gungningar, inbromsningar och starter. Håll telefonen still i handen eller lägg den mot något.</p>
+  <p>Prickar-läget: vila blicken på den lilla fasta punkten i mitten medan prickarna i ögonvrån rör sig med tågets svängar, gungningar, inbromsningar och starter — hjälper mot åksjuka. Spår-läget: se spåret glida fram genom en snöig svensk skog, som att titta ut genom fönstret. Håll telefonen still i handen eller lägg den mot något.</p>
   <button class="main" id="go">Starta</button>
   <p style="font-size:13px">Tryck på skärmen när den är igång för inställningar, bland annat byte av vy.<br>
   Starta i liggande läge för bäst resultat. Vill du ha helskärm utan Safari-fält även när du vrider tillbaka: dela-ikonen → Lägg till på hemskärmen.</p>
@@ -92,19 +92,25 @@ function onMotion(e){
   const lat=dotp(Ah,ex),fwd=dotp(Ah,lon);
   lastLat=lat;lastFwd=fwd;
   const tx=-lat*S.sign,ty=-fwd*S.sign;
-  const k=0.07;fx+=(tx-fx)*k;fy+=(ty-fy)*k;
+  const k=0.16;fx+=(tx-fx)*k;fy+=(ty-fy)*k;
 }
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 function drawDots(dt){
-  const K=4,C=3.6,gain=240*S.gain;
+  const K=9,C=6,gain=240*S.gain;
   dvx+=(gain*fx-K*dox-C*dvx)*dt;dvy+=(gain*fy-K*doy-C*dvy)*dt;
   dox+=dvx*dt;doy+=dvy*dt;
   dox=clamp(dox,-400,400);doy=clamp(doy,-400,400);
   ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
   layer(S.gap*1.7,0.55,2.2,0.45);
   layer(S.gap,1,3.4,1);
+  const cx=W/2,cy=H/2,r=Math.min(W,H)*0.26;
+  const vign=ctx.createRadialGradient(cx,cy,0,cx,cy,r);
+  vign.addColorStop(0,'rgba(0,0,0,0.9)');vign.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=vign;ctx.beginPath();ctx.arc(cx,cy,r,0,6.2832);ctx.fill();
+  ctx.fillStyle='rgba(255,205,110,0.95)';
+  ctx.beginPath();ctx.arc(cx,cy,4,0,6.2832);ctx.fill();
 }
 function layer(gap,depth,r,alpha){
   const dx=((dox*depth)%gap+gap)%gap,dy=((doy*depth)%gap+gap)%gap;
