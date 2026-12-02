@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>Rörelseprickar</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#cfd6e4;overflow:hidden;touch-action:none;
+  font:16px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+  padding:24px;text-align:center;background:#000}
+#start h1{font-size:30px;margin:0;font-weight:700;color:#e8edf6}
+#start p{margin:0;max-width:30em;color:#8d97a8}
+button{font:inherit;font-size:17px;min-height:48px;padding:0 22px;border-radius:14px;border:1px solid #2c3445;
+  background:#121722;color:#e8edf6}
+button.main{background:#2f6fe4;border-color:#2f6fe4;font-weight:600;min-width:180px}
+#panel{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:none;
+  background:rgba(14,18,27,.94);border:1px solid #232b3a;border-radius:18px;padding:16px;gap:14px;flex-direction:column}
+#panel.on{display:flex}
+#panel label{display:flex;flex-direction:column;gap:6px;font-size:15px;color:#aab3c3}
+input[type=range]{width:100%;height:32px;accent-color:#2f6fe4}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row button{flex:1}
+#info{font-size:13px;color:#6f7a8c;font-variant-numeric:tabular-nums}
+#msg{position:fixed;left:16px;right:16px;top:calc(16px + env(safe-area-inset-top));text-align:center;font-size:15px;
+  color:#e6b35a;display:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="msg"></div>
+<div id="start">
+  <h1>Rörelseprickar</h1>
+  <p>Prickarna rör sig med tågets svängar, gungningar, inbromsningar och starter. Håll telefonen still i handen eller lägg den mot något.</p>
+  <button class="main" id="go">Starta</button>
+  <p style="font-size:13px">Tryck på skärmen när den är igång för inställningar.</p>
+</div>
+<div id="panel">
+  <label>Känslighet <input type="range" id="gain" min="0.3" max="3" step="0.1"></label>
+  <label>Ljusstyrka <input type="range" id="bri" min="0.15" max="1" step="0.05"></label>
+  <label>Prickavstånd <input type="range" id="gap" min="24" max="80" step="2"></label>
+  <div class="row">
+    <button id="flip">Vänd riktning</button>
+    <button id="close">Stäng</button>
+  </div>
+  <div id="info">Väntar på sensordata</div>
+</div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('c'),ctx=cv.getContext('2d');
+const S={gain:1.2,bri:0.45,gap:40,sign:1};
+try{Object.assign(S,JSON.parse(localStorage.getItem('rp')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('rp',JSON.stringify(S))}catch(e){}};
+$('gain').value=S.gain;$('bri').value=S.bri;$('gap').value=S.gap;
+
+let W=0,H=0,dpr=1;
+function resize(){dpr=Math.min(window.devicePixelRatio||1,3);W=innerWidth;H=innerHeight;
+  cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+
+let fx=0,fy=0;
+let ox=0,oy=0,vx=0,vy=0;
+let gotData=false,lastLat=0,lastFwd=0;
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const mul=(a,k)=>[a[0]*k,a[1]*k,a[2]*k];
+const len=a=>Math.hypot(a[0],a[1],a[2]);
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+
+function onMotion(e){
+  const a=e.acceleration,g=e.accelerationIncludingGravity;
+  if(!a||a.x==null||!g||g.x==null)return;
+  gotData=true;
+  const A=[a.x,a.y,a.z];
+  const G=sub([g.x,g.y,g.z],A);const n=len(G);if(n<3)return;
+  const u=mul(G,1/n);
+  const Ah=sub(A,mul(u,dot(A,u)));
+  let ex=sub([1,0,0],mul(u,u[0]));
+  let el=len(ex);if(el<0.25)return;
+  ex=mul(ex,1/el);
+  let lon=cross(u,ex);lon=mul(lon,1/len(lon));
+  if(dot(lon,[0,-1,1])<0)lon=mul(lon,-1);
+  const lat=dot(Ah,ex),fwd=dot(Ah,lon);
+  lastLat=lat;lastFwd=fwd;
+  const tx=-lat*S.sign,ty=-fwd*S.sign;
+  const k=0.07;fx+=(tx-fx)*k;fy+=(ty-fy)*k;
+}
+
+let last=performance.now();
+function frame(t){
+  const dt=Math.min((t-last)/1000,0.05);last=t;
+  const K=4,C=3.6,gain=240*S.gain;
+  vx+=(gain*fx-K*ox-C*vx)*dt;vy+=(gain*fy-K*oy-C*vy)*dt;
+  ox+=vx*dt;oy+=vy*dt;
+  ox=Math.max(-400,Math.min(400,ox));oy=Math.max(-400,Math.min(400,oy));
+  ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+  layer(S.gap*1.7,0.55,2.2,0.45);
+  layer(S.gap,1,3.4,1);
+  requestAnimationFrame(frame);
+}
+function layer(gap,depth,r,alpha){
+  const dx=((ox*depth)%gap+gap)%gap,dy=((oy*depth)%gap+gap)%gap;
+  const b=Math.round(255*S.bri);
+  ctx.fillStyle=`rgba(${Math.round(b*.82)},${Math.round(b*.9)},${b},${alpha})`;
+  ctx.beginPath();
+  for(let y=dy-gap;y<H+gap;y+=gap)
+    for(let x=dx-gap;x<W+gap;x+=gap){ctx.moveTo(x+r,y);ctx.arc(x,y,r,0,6.2832)}
+  ctx.fill();
+}
+
+let lock=null;
+async function keepAwake(){try{if('wakeLock' in navigator)lock=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&started)keepAwake()});
+
+let started=false;
+$('go').addEventListener('click',async()=>{
+  try{
+    if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){
+      const r=await DeviceMotionEvent.requestPermission();
+      if(r!=='granted'){showMsg('Sidan fick inte tillgång till rörelsesensorerna. Ladda om och tryck Tillåt.');return}
+    }
+  }catch(e){showMsg('Kunde inte be om tillgång till sensorerna. Öppna sidan i Safari.');return}
+  addEventListener('devicemotion',onMotion);
+  started=true;$('start').style.display='none';keepAwake();
+  setTimeout(()=>{if(!gotData)showMsg('Ingen sensordata kommer in. Öppna länken direkt i Safari.')},2500);
+});
+function showMsg(s){const m=$('msg');m.textContent=s;m.style.display='block'}
+
+cv.addEventListener('click',()=>{if(started)$('panel').classList.toggle('on')});
+$('close').addEventListener('click',()=>$('panel').classList.remove('on'));
+$('flip').addEventListener('click',()=>{S.sign*=-1;save()});
+for(const id of ['gain','bri','gap'])$(id).addEventListener('input',e=>{S[id]=+e.target.value;save()});
+setInterval(()=>{if($('panel').classList.contains('on'))$('info').textContent=gotData
+  ?`Sidled ${lastLat.toFixed(2)} m/s²  ·  Fram/bak ${lastFwd.toFixed(2)} m/s²`:'Väntar på sensordata'},200);
+
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
