@@ -38,13 +38,15 @@ input[type=range]{width:100%;height:32px;accent-color:#2f6fe4}
   <h1>Rörelseprickar</h1>
   <p>Prickarna rör sig med tågets svängar, gungningar, inbromsningar och starter. Håll telefonen still i handen eller lägg den mot något.</p>
   <button class="main" id="go">Starta</button>
-  <p style="font-size:13px">Tryck på skärmen när den är igång för inställningar.</p>
+  <p style="font-size:13px">Tryck på skärmen när den är igång för inställningar.<br>
+  Starta i liggande läge för bäst resultat. Vill du ha helskärm utan Safari-fält även när du vrider tillbaka: dela-ikonen → Lägg till på hemskärmen.</p>
 </div>
 <div id="panel">
   <label>Känslighet <input type="range" id="gain" min="0.3" max="3" step="0.1"></label>
   <label>Ljusstyrka <input type="range" id="bri" min="0.15" max="1" step="0.05"></label>
   <label>Prickavstånd <input type="range" id="gap" min="24" max="80" step="2"></label>
   <div class="row">
+    <button id="fs">Helskärm</button>
     <button id="flip">Vänd riktning</button>
     <button id="close">Stäng</button>
   </div>
@@ -118,8 +120,24 @@ let lock=null;
 async function keepAwake(){try{if('wakeLock' in navigator)lock=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&started)keepAwake()});
 
+async function goFullscreen(){
+  const el=document.documentElement;
+  try{
+    if(el.requestFullscreen)await el.requestFullscreen();
+    else if(el.webkitRequestFullscreen)el.webkitRequestFullscreen();
+  }catch(e){}
+  try{if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape')}catch(e){}
+}
+function exitFullscreen(){
+  try{
+    if(document.exitFullscreen)document.exitFullscreen();
+    else if(document.webkitExitFullscreen)document.webkitExitFullscreen();
+  }catch(e){}
+}
+
 let started=false;
 $('go').addEventListener('click',async()=>{
+  await goFullscreen();
   try{
     if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){
       const r=await DeviceMotionEvent.requestPermission();
@@ -133,6 +151,9 @@ $('go').addEventListener('click',async()=>{
 function showMsg(s){const m=$('msg');m.textContent=s;m.style.display='block'}
 
 cv.addEventListener('click',()=>{if(started)$('panel').classList.toggle('on')});
+$('fs').addEventListener('click',()=>{
+  if(document.fullscreenElement||document.webkitFullscreenElement)exitFullscreen();else goFullscreen();
+});
 $('close').addEventListener('click',()=>$('panel').classList.remove('on'));
 $('flip').addEventListener('click',()=>{S.sign*=-1;save()});
 for(const id of ['gain','bri','gap'])$(id).addEventListener('input',e=>{S[id]=+e.target.value;save()});
