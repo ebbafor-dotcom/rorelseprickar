@@ -25,7 +25,7 @@ button.main{background:#2f6fe4;border-color:#2f6fe4;font-weight:600;min-width:18
 #panel label{display:flex;flex-direction:column;gap:6px;font-size:15px;color:#aab3c3}
 input[type=range]{width:100%;height:32px;accent-color:#2f6fe4}
 .row{display:flex;gap:10px;flex-wrap:wrap}
-.row button{flex:1}
+.row button{flex:1;min-width:120px}
 #info{font-size:13px;color:#6f7a8c;font-variant-numeric:tabular-nums}
 #msg{position:fixed;left:16px;right:16px;top:calc(16px + env(safe-area-inset-top));text-align:center;font-size:15px;
   color:#e6b35a;display:none}
@@ -36,9 +36,9 @@ input[type=range]{width:100%;height:32px;accent-color:#2f6fe4}
 <div id="msg"></div>
 <div id="start">
   <h1>Rörelseprickar</h1>
-  <p>Prickarna rör sig med tågets svängar, gungningar, inbromsningar och starter. Håll telefonen still i handen eller lägg den mot något.</p>
+  <p>Se spåret glida fram genom en snöig svensk skog, eller låt prickar röra sig med tågets svängar, gungningar, inbromsningar och starter. Håll telefonen still i handen eller lägg den mot något.</p>
   <button class="main" id="go">Starta</button>
-  <p style="font-size:13px">Tryck på skärmen när den är igång för inställningar.<br>
+  <p style="font-size:13px">Tryck på skärmen när den är igång för inställningar, bland annat byte av vy.<br>
   Starta i liggande läge för bäst resultat. Vill du ha helskärm utan Safari-fält även när du vrider tillbaka: dela-ikonen → Lägg till på hemskärmen.</p>
 </div>
 <div id="panel">
@@ -46,6 +46,7 @@ input[type=range]{width:100%;height:32px;accent-color:#2f6fe4}
   <label>Ljusstyrka <input type="range" id="bri" min="0.15" max="1" step="0.05"></label>
   <label>Prickavstånd <input type="range" id="gap" min="24" max="80" step="2"></label>
   <div class="row">
+    <button id="viewBtn">Vy</button>
     <button id="fs">Helskärm</button>
     <button id="flip">Vänd riktning</button>
     <button id="close">Stäng</button>
@@ -56,7 +57,7 @@ input[type=range]{width:100%;height:32px;accent-color:#2f6fe4}
 {
 const $=id=>document.getElementById(id);
 const cv=$('c'),ctx=cv.getContext('2d');
-const S={gain:1.2,bri:0.45,gap:40,sign:1};
+const S={gain:1.2,bri:0.45,gap:40,sign:1,view:'track'};
 try{Object.assign(S,JSON.parse(localStorage.getItem('rp')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('rp',JSON.stringify(S))}catch(e){}};
 $('gain').value=S.gain;$('bri').value=S.bri;$('gap').value=S.gap;
@@ -67,9 +68,9 @@ function resize(){dpr=Math.min(window.devicePixelRatio||1,3);W=innerWidth;H=inne
 addEventListener('resize',resize);resize();
 
 let fx=0,fy=0;
-let ox=0,oy=0,vx=0,vy=0;
+let dox=0,doy=0,dvx=0,dvy=0;
 let gotData=false,lastLat=0,lastFwd=0;
-const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const dotp=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
 const mul=(a,k)=>[a[0]*k,a[1]*k,a[2]*k];
 const len=a=>Math.hypot(a[0],a[1],a[2]);
@@ -82,38 +83,132 @@ function onMotion(e){
   const A=[a.x,a.y,a.z];
   const G=sub([g.x,g.y,g.z],A);const n=len(G);if(n<3)return;
   const u=mul(G,1/n);
-  const Ah=sub(A,mul(u,dot(A,u)));
+  const Ah=sub(A,mul(u,dotp(A,u)));
   let ex=sub([1,0,0],mul(u,u[0]));
   let el=len(ex);if(el<0.25)return;
   ex=mul(ex,1/el);
   let lon=cross(u,ex);lon=mul(lon,1/len(lon));
-  if(dot(lon,[0,-1,1])<0)lon=mul(lon,-1);
-  const lat=dot(Ah,ex),fwd=dot(Ah,lon);
+  if(dotp(lon,[0,-1,1])<0)lon=mul(lon,-1);
+  const lat=dotp(Ah,ex),fwd=dotp(Ah,lon);
   lastLat=lat;lastFwd=fwd;
   const tx=-lat*S.sign,ty=-fwd*S.sign;
   const k=0.07;fx+=(tx-fx)*k;fy+=(ty-fy)*k;
 }
 
-let last=performance.now();
-function frame(t){
-  const dt=Math.min((t-last)/1000,0.05);last=t;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+function drawDots(dt){
   const K=4,C=3.6,gain=240*S.gain;
-  vx+=(gain*fx-K*ox-C*vx)*dt;vy+=(gain*fy-K*oy-C*vy)*dt;
-  ox+=vx*dt;oy+=vy*dt;
-  ox=Math.max(-400,Math.min(400,ox));oy=Math.max(-400,Math.min(400,oy));
+  dvx+=(gain*fx-K*dox-C*dvx)*dt;dvy+=(gain*fy-K*doy-C*dvy)*dt;
+  dox+=dvx*dt;doy+=dvy*dt;
+  dox=clamp(dox,-400,400);doy=clamp(doy,-400,400);
   ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
   layer(S.gap*1.7,0.55,2.2,0.45);
   layer(S.gap,1,3.4,1);
-  requestAnimationFrame(frame);
 }
 function layer(gap,depth,r,alpha){
-  const dx=((ox*depth)%gap+gap)%gap,dy=((oy*depth)%gap+gap)%gap;
+  const dx=((dox*depth)%gap+gap)%gap,dy=((doy*depth)%gap+gap)%gap;
   const b=Math.round(255*S.bri);
   ctx.fillStyle=`rgba(${Math.round(b*.82)},${Math.round(b*.9)},${b},${alpha})`;
   ctx.beginPath();
   for(let y=dy-gap;y<H+gap;y+=gap)
     for(let x=dx-gap;x<W+gap;x+=gap){ctx.moveTo(x+r,y);ctx.arc(x,y,r,0,6.2832)}
   ctx.fill();
+}
+
+let speed=0.6,dist=0,roll=0,curveOffset=0;
+const trees=[];
+for(let i=0;i<22;i++)trees.push({side:i%2===0?-1:1,z0:Math.random()*48,range:48,gapExtra:Math.random(),scale:0.7+Math.random()*0.9});
+const snow=[];
+for(let i=0;i<70;i++)snow.push({x:Math.random(),y:Math.random(),r:0.6+Math.random()*1.8,sp:14+Math.random()*26,drift:(Math.random()-0.5)*14});
+
+function drawTrack(dt){
+  const fwdIn=fy,latIn=fx;
+  const speedTarget=clamp(0.55+fwdIn*0.9,0.12,2.2);
+  speed+=(speedTarget-speed)*Math.min(dt*2.2,1);
+  dist+=speed*dt*1.6;
+  const rollTarget=clamp(latIn*0.22,-0.22,0.22);
+  roll+=(rollTarget-roll)*Math.min(dt*3,1);
+  const curveTarget=clamp(latIn*160,-170,170);
+  curveOffset+=(curveTarget-curveOffset)*Math.min(dt*2.4,1);
+
+  const horizonY=H*0.42;
+  ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+  ctx.save();
+  ctx.translate(W/2,horizonY);ctx.rotate(roll);ctx.translate(-W/2,-horizonY);
+
+  const sky=ctx.createLinearGradient(0,0,0,horizonY);
+  sky.addColorStop(0,'#192538');sky.addColorStop(1,'#c3d0de');
+  ctx.fillStyle=sky;ctx.fillRect(-W,0,W*3,horizonY+2);
+  const ground=ctx.createLinearGradient(0,horizonY,0,H);
+  ground.addColorStop(0,'#cdd8e4');ground.addColorStop(1,'#eef3f8');
+  ctx.fillStyle=ground;ctx.fillRect(-W,horizonY,W*3,H*2);
+
+  const vpx=W/2+curveOffset,vpy=horizonY;
+  const halfBottom=W*0.32;
+  const bottomY=H+60;
+  const leftBottomX=W/2-halfBottom,rightBottomX=W/2+halfBottom;
+
+  ctx.strokeStyle='rgba(55,58,66,0.9)';ctx.lineWidth=4;
+  ctx.beginPath();ctx.moveTo(leftBottomX,bottomY);ctx.lineTo(vpx,vpy);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(rightBottomX,bottomY);ctx.lineTo(vpx,vpy);ctx.stroke();
+
+  const N=22;
+  for(let i=0;i<N;i++){
+    let z=i-(dist%1);
+    if(z<=0.02)continue;
+    const t=1/(1+z*0.22);
+    const y=vpy+(bottomY-vpy)*t;
+    const cx=vpx+(W/2-vpx)*t;
+    const half=halfBottom*t*1.12;
+    const alpha=clamp(t*1.4,0,1);
+    ctx.strokeStyle=`rgba(70,58,50,${alpha})`;
+    ctx.lineWidth=Math.max(1,6*t);
+    ctx.beginPath();ctx.moveTo(cx-half,y);ctx.lineTo(cx+half,y);ctx.stroke();
+    ctx.strokeStyle=`rgba(255,255,255,${alpha*0.5})`;ctx.lineWidth=Math.max(0.5,1.6*t);
+    ctx.beginPath();ctx.moveTo(cx-half,y-1.5*t);ctx.lineTo(cx+half,y-1.5*t);ctx.stroke();
+  }
+
+  for(const tr of trees){
+    let z=tr.z0-dist*0.35;
+    z=((z%tr.range)+tr.range)%tr.range;
+    const t=1/(1+z*0.09);
+    const y=vpy+(bottomY-vpy)*t;
+    const cx=vpx+(W/2-vpx)*t;
+    const half=halfBottom*t*1.12;
+    const gap=22+tr.gapExtra*70*t;
+    const x=cx+(half+gap)*tr.side;
+    const h=100*t*tr.scale,w=h*0.56;
+    const alpha=clamp(t*1.6,0.08,1);
+    if(h<1.2)continue;
+    ctx.fillStyle=`rgba(40,36,30,${alpha})`;
+    ctx.fillRect(x-w*0.07,y-h*0.22,w*0.14,h*0.22);
+    ctx.fillStyle=`rgba(13,32,22,${alpha})`;
+    ctx.beginPath();ctx.moveTo(x,y-h);ctx.lineTo(x-w*0.46,y-h*0.2);ctx.lineTo(x+w*0.46,y-h*0.2);ctx.closePath();ctx.fill();
+    ctx.beginPath();ctx.moveTo(x,y-h*0.72);ctx.lineTo(x-w*0.4,y+h*0.02);ctx.lineTo(x+w*0.4,y+h*0.02);ctx.closePath();ctx.fill();
+    ctx.fillStyle=`rgba(255,255,255,${alpha*0.92})`;
+    ctx.beginPath();ctx.moveTo(x,y-h);ctx.lineTo(x-w*0.22,y-h*0.62);ctx.lineTo(x+w*0.22,y-h*0.62);ctx.closePath();ctx.fill();
+    ctx.beginPath();ctx.ellipse(x-w*0.16,y-h*0.42,w*0.1,h*0.045,0,0,6.2832);ctx.fill();
+    ctx.beginPath();ctx.ellipse(x+w*0.2,y-h*0.14,w*0.1,h*0.045,0,0,6.2832);ctx.fill();
+  }
+  ctx.restore();
+
+  for(const s of snow){
+    s.y+=(s.sp*dt)/H;
+    s.x+=(s.drift*dt+curveOffset*0.002)/W;
+    if(s.y>1){s.y=-0.02;s.x=Math.random()}
+    if(s.x>1)s.x-=1;if(s.x<0)s.x+=1;
+    const px=s.x*W,py=s.y*H;
+    ctx.fillStyle=`rgba(255,255,255,${0.35+s.r*0.18})`;
+    ctx.beginPath();ctx.arc(px,py,s.r,0,6.2832);ctx.fill();
+  }
+}
+
+let last=performance.now();
+function frame(t){
+  const dt=Math.min((t-last)/1000,0.05);last=t;
+  if(S.view==='dots')drawDots(dt);else drawTrack(dt);
+  requestAnimationFrame(frame);
 }
 
 let lock=null;
@@ -134,6 +229,9 @@ function exitFullscreen(){
     else if(document.webkitExitFullscreen)document.webkitExitFullscreen();
   }catch(e){}
 }
+
+function updateViewBtn(){$('viewBtn').textContent='Vy: '+(S.view==='track'?'Spår':'Prickar')}
+updateViewBtn();
 
 let started=false;
 $('go').addEventListener('click',async()=>{
@@ -156,6 +254,7 @@ $('fs').addEventListener('click',()=>{
 });
 $('close').addEventListener('click',()=>$('panel').classList.remove('on'));
 $('flip').addEventListener('click',()=>{S.sign*=-1;save()});
+$('viewBtn').addEventListener('click',()=>{S.view=S.view==='track'?'dots':'track';save();updateViewBtn()});
 for(const id of ['gain','bri','gap'])$(id).addEventListener('input',e=>{S[id]=+e.target.value;save()});
 setInterval(()=>{if($('panel').classList.contains('on'))$('info').textContent=gotData
   ?`Sidled ${lastLat.toFixed(2)} m/s²  ·  Fram/bak ${lastFwd.toFixed(2)} m/s²`:'Väntar på sensordata'},200);
