@@ -235,7 +235,7 @@ updateViewBtn();
 
 let started=false;
 $('go').addEventListener('click',async()=>{
-  await goFullscreen();
+  goFullscreen();
   try{
     if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){
       const r=await DeviceMotionEvent.requestPermission();
