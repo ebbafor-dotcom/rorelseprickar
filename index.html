@@ -36,7 +36,7 @@ input[type=range]{width:100%;height:32px;accent-color:#2f6fe4}
 <div id="msg"></div>
 <div id="start">
   <h1>Rörelseprickar</h1>
-  <p>Prickar-läget: vila blicken på den lilla fasta punkten i mitten medan prickarna i ögonvrån rör sig med tågets svängar, gungningar, inbromsningar och starter — hjälper mot åksjuka. Spår-läget: se spåret glida fram genom en snöig svensk skog, som att titta ut genom fönstret. Håll telefonen still i handen eller lägg den mot något.</p>
+  <p>Prickar-läget: vila blicken på den lilla fasta punkten i mitten medan prickarna i ögonvrån rör sig med tågets svängar, gungningar, inbromsningar och starter — hjälper mot åksjuka. Spår-läget: se det snöiga spåret glida fram som att titta ut genom fönstret. Håll telefonen still i handen eller lägg den mot något.</p>
   <button class="main" id="go">Starta</button>
   <p style="font-size:13px">Tryck på skärmen när den är igång för inställningar, bland annat byte av vy.<br>
   Starta i liggande läge för bäst resultat. Vill du ha helskärm utan Safari-fält även när du vrider tillbaka: dela-ikonen → Lägg till på hemskärmen.</p>
@@ -57,7 +57,7 @@ input[type=range]{width:100%;height:32px;accent-color:#2f6fe4}
 {
 const $=id=>document.getElementById(id);
 const cv=$('c'),ctx=cv.getContext('2d');
-const S={gain:1.2,bri:0.45,gap:40,sign:1,view:'track'};
+const S={gain:1.2,bri:0.45,gap:40,sign:1,view:'dots'};
 try{Object.assign(S,JSON.parse(localStorage.getItem('rp')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('rp',JSON.stringify(S))}catch(e){}};
 $('gain').value=S.gain;$('bri').value=S.bri;$('gap').value=S.gap;
@@ -123,8 +123,6 @@ function layer(gap,depth,r,alpha){
 }
 
 let speed=0.6,dist=0,roll=0,curveOffset=0;
-const trees=[];
-for(let i=0;i<22;i++)trees.push({side:i%2===0?-1:1,z0:Math.random()*48,range:48,gapExtra:Math.random(),scale:0.7+Math.random()*0.9});
 const snow=[];
 for(let i=0;i<70;i++)snow.push({x:Math.random(),y:Math.random(),r:0.6+Math.random()*1.8,sp:14+Math.random()*26,drift:(Math.random()-0.5)*14});
 
@@ -175,28 +173,6 @@ function drawTrack(dt){
     ctx.beginPath();ctx.moveTo(cx-half,y-1.5*t);ctx.lineTo(cx+half,y-1.5*t);ctx.stroke();
   }
 
-  for(const tr of trees){
-    let z=tr.z0-dist*0.35;
-    z=((z%tr.range)+tr.range)%tr.range;
-    const t=1/(1+z*0.09);
-    const y=vpy+(bottomY-vpy)*t;
-    const cx=vpx+(W/2-vpx)*t;
-    const half=halfBottom*t*1.12;
-    const gap=22+tr.gapExtra*70*t;
-    const x=cx+(half+gap)*tr.side;
-    const h=100*t*tr.scale,w=h*0.56;
-    const alpha=clamp(t*1.6,0.08,1);
-    if(h<1.2)continue;
-    ctx.fillStyle=`rgba(40,36,30,${alpha})`;
-    ctx.fillRect(x-w*0.07,y-h*0.22,w*0.14,h*0.22);
-    ctx.fillStyle=`rgba(13,32,22,${alpha})`;
-    ctx.beginPath();ctx.moveTo(x,y-h);ctx.lineTo(x-w*0.46,y-h*0.2);ctx.lineTo(x+w*0.46,y-h*0.2);ctx.closePath();ctx.fill();
-    ctx.beginPath();ctx.moveTo(x,y-h*0.72);ctx.lineTo(x-w*0.4,y+h*0.02);ctx.lineTo(x+w*0.4,y+h*0.02);ctx.closePath();ctx.fill();
-    ctx.fillStyle=`rgba(255,255,255,${alpha*0.92})`;
-    ctx.beginPath();ctx.moveTo(x,y-h);ctx.lineTo(x-w*0.22,y-h*0.62);ctx.lineTo(x+w*0.22,y-h*0.62);ctx.closePath();ctx.fill();
-    ctx.beginPath();ctx.ellipse(x-w*0.16,y-h*0.42,w*0.1,h*0.045,0,0,6.2832);ctx.fill();
-    ctx.beginPath();ctx.ellipse(x+w*0.2,y-h*0.14,w*0.1,h*0.045,0,0,6.2832);ctx.fill();
-  }
   ctx.restore();
 
   for(const s of snow){
